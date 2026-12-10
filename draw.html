@@ -51,6 +51,16 @@
     border:2px solid; border-color:var(--hi) #000 #000 var(--hi);box-shadow:inset -1px -1px 0 var(--shadow)}
   .btn:active{border-color:#000 var(--hi) var(--hi) #000}
   .btn:disabled{color:var(--shadow);cursor:default;text-shadow:1px 1px 0 var(--hi)}
+  .btn svg{width:26px;height:26px;display:block;margin:0 auto}
+  .btn:disabled svg{filter:drop-shadow(1px 1px 0 var(--hi))}
+
+  /* 초기화 확인 창 */
+  .dlg-back{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:20px}
+  .dlg-back[hidden]{display:none}
+  .dlg{width:min(320px,100%);background:var(--face);border:2px solid;border-color:var(--hi) #000 #000 var(--hi);box-shadow:inset -1px -1px 0 var(--shadow)}
+  .dlg-body{padding:18px 16px 10px;font-size:17px;font-weight:700;text-align:center;font-family:'Malgun Gothic','Noto Sans KR',sans-serif}
+  .dlg-body small{display:block;margin-top:6px;font-size:13px;font-weight:400;color:#333}
+  .dlg-btns{display:flex;gap:8px;padding:10px 12px 14px}
 
   .body-pad{flex:1 1 auto;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
   .body-pad label{font-weight:700;font-size:16px}
@@ -93,15 +103,27 @@
       </div>
     </div>
     <div class="row">
-      <button class="btn" onclick="goBack()">뒤로</button>
-      <button class="btn" onclick="undo()">취소</button>
-      <button class="btn" onclick="clearAll()">초기화</button>
+      <button class="btn" id="btnUndo" onclick="undo()" aria-label="되돌리기" title="되돌리기" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button class="btn" id="btnRedo" onclick="redo()" aria-label="다시하기" title="다시하기" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+      <button class="btn" id="btnClear" onclick="askClear()" disabled>초기화</button>
     </div>
     <div class="row">
       <button class="btn" id="btnNext" onclick="showScreen('info')" disabled>Next</button>
     </div>
   </div>
 </section>
+
+<!-- 초기화 확인 창 -->
+<div class="dlg-back" id="clearDlg" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="clearTitle">
+    <div class="titlebar"><span class="icon"></span><span id="clearTitle">초기화</span></div>
+    <div class="dlg-body">그린 그림을 모두 지울까요?<small>지운 뒤에도 되돌리기 버튼으로 되살릴 수 있어요.</small></div>
+    <div class="dlg-btns">
+      <button class="btn" onclick="confirmClear()">지우기</button>
+      <button class="btn" onclick="closeClear()">아니요</button>
+    </div>
+  </div>
+</div>
 
 <!-- 2. NAME + MOOD -->
 <section class="screen" id="info">
@@ -142,6 +164,8 @@
 
   /* Strokes use the same format as the big screen: colour index, width index, points in a 1000x1000 space */
   let strokes = [], cur = null, color = 0, wIdx = 1, store = null;
+  /* 되돌리기·다시하기: 바뀌기 전의 그림 목록을 쌓아 둠 (초기화도 한 번에 되살림) */
+  let past = [], future = [];
   const CENTER = 500, RADIUS = 350;   // guide circle = 70% of the paper
 
   function fitCanvas(){
@@ -184,15 +208,23 @@
     if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 3) return;
     cur.p.push(p); redraw();
   });
-  const endStroke = () => { if (cur) { strokes.push(cur); cur = null; redraw(); } };
+  const endStroke = () => { if (cur) { past.push(strokes); strokes = strokes.concat([cur]); future = []; cur = null; redraw(); } };
   cv.addEventListener('pointerup', endStroke);
   cv.addEventListener('pointercancel', endStroke);
 
-  function updateNext(){ $('btnNext').disabled = strokes.length === 0 && !cur; }
+  function updateNext(){
+    $('btnNext').disabled = strokes.length === 0 && !cur;
+    $('btnUndo').disabled = past.length === 0;
+    $('btnRedo').disabled = future.length === 0;
+    $('btnClear').disabled = strokes.length === 0;
+  }
 
-  function undo(){ strokes.pop(); redraw(); }
-  function clearAll(){ strokes = []; cur = null; redraw(); }
-  function goBack(){ if (window.history.length > 1) window.history.back(); }
+  function undo(){ if (!past.length) return; future.push(strokes); strokes = past.pop(); cur = null; redraw(); }
+  function redo(){ if (!future.length) return; past.push(strokes); strokes = future.pop(); cur = null; redraw(); }
+  function clearAll(){ strokes = []; cur = null; past = []; future = []; redraw(); }   // 보낸 뒤 새로 시작할 때
+  function askClear(){ if (strokes.length) $('clearDlg').hidden = false; }
+  function closeClear(){ $('clearDlg').hidden = true; }
+  function confirmClear(){ closeClear(); if (!strokes.length) return; past.push(strokes); strokes = []; future = []; cur = null; redraw(); }
 
   /* Palette: the same 16 colours the big screen uses */
   const palette = $('palette'), currentBox = $('current');
@@ -265,7 +297,7 @@
   window.resetAll = resetAll;
 
   /* Exposed to the inline onclick handlers */
-  Object.assign(window, { undo, clearAll, goBack, showScreen });
+  Object.assign(window, { undo, redo, askClear, closeClear, confirmClear, showScreen });
 
   try { $('nameInput').value = localStorage.getItem('fw-name') || ''; } catch (e) {}
   window.addEventListener('resize', fitCanvas);
