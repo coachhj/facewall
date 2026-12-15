@@ -145,7 +145,7 @@ function reserved() {
 function faceSize() {   // 설정 크기, 단 사람이 많아 화면에 다 안 들어가면 그만큼만 작게
   const short = Math.min(W, H), n = Math.max(1, faces.filter((f) => !f.arriving).length);
   const want = short * (SIZE[settings.size] || SIZE.s);
-  const fit = Math.sqrt(W * H * .42 / n);
+  const fit = Math.sqrt(W * H * .26 / n);   // 얼굴 사이 여유(반 개)까지 넣어도 화면에 들어가는 크기
   return Math.max(short * .035, Math.min(want, fit));
 }
 // 말풍선은 얼굴 바로 위 가운데. 크기를 미리 재 둠
@@ -165,18 +165,10 @@ function circles(f) {
 }
 function settle(obstacle) {
   const list = faces.filter((f) => !f.arriving && f.s > 2);
-  const gap = Math.min(W, H) * .012;
-  // 0) 화면 전체에 고르게 퍼지기 — 가까운 이웃과 살살 거리를 둠 (빈자리가 생기면 천천히 메워짐)
-  const spacing = Math.sqrt(W * H / Math.max(1, list.length)) * .92;
-  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-    const A = list[i], B = list[j], dx = B.x - A.x, dy = B.y - A.y;
-    if (Math.abs(dx) > spacing || Math.abs(dy) > spacing) continue;
-    const d = Math.hypot(dx, dy) || .01; if (d >= spacing) continue;
-    const k = (spacing - d) * .025 / d;
-    // 같은 세로줄에 서 있으면 위아래로만 밀려 한 줄이 되므로 옆으로도 살짝 흔들어 줌
-    const jx = Math.abs(dx) < A.s * .25 ? (A.id < B.id ? -1 : 1) * spacing * .01 : 0;
-    A.x -= dx * k + jx; A.y -= dy * k; B.x += dx * k + jx; B.y += dy * k;
-  }
+  const gap = faceSize() * .5;   // 얼굴 반 개쯤 여유를 두고 모임
+  // 0) 가운데로 옹기종기 — 화면 가운데 쪽으로 살살 당김. 세로를 더 세게 당겨 화면 비율을 닮은 가로로 긴 타원 무리가 됨
+  const mx0 = W / 2, my0 = H * .5, asp = Math.min(2.2, Math.max(1, W / H));
+  for (const f of list) { f.x += (mx0 - f.x) * .006; f.y += (my0 - f.y) * .006 * asp; }
   for (let pass = 0; pass < 3; pass++) {
     // 1) 서로 밀어내기
     for (let i = 0; i < list.length; i++) {
@@ -203,11 +195,6 @@ function settle(obstacle) {
         if (d < min) { const k = (min - d) * .5; f.x += dx / d * k; f.y += dy / d * k; }
       }
     }
-    // 2-1) 얼굴 무리가 한쪽(오른쪽)으로 쏠리지 않도록 가로 가운데로 살살 당김
-    if (list.length) {
-      const mx = list.reduce((s, f) => s + f.x, 0) / list.length, shift = (W / 2 - mx) * .06;
-      for (const f of list) f.x += shift;
-    }
     // 3) 화면 밖·QR 카드 위로 못 가게
     for (const f of list) {
       const r = f.s / 2, top = r + (f.bw ? f.bh * 1.1 : 0) + 6;
@@ -231,20 +218,23 @@ function settle(obstacle) {
    새 얼굴 등장 — ① 모두 비켜서 쳐다봄 ② 색이 쏙 ③ 선이 그려짐 ④ 말풍선 ⑤ 그 자리에서 작아지며 무리에 섞임
    ========================================================= */
 const queue = []; let spot = null;
-// 새 얼굴이 갈 자리: 화면 안에서 다른 얼굴·가장자리·QR 카드와 가장 멀리 떨어진 빈 곳
+// 새 얼굴이 갈 자리: 무리 가장자리의 빈 곳 중 화면 가운데(가로로 긴 타원 기준)에서 가장 가까운 곳
 function emptySpot(f) {
-  const fs = faceSize() * f.scale, r = fs / 2, bub = fs * .45, m = 6;
+  const fs = faceSize() * f.scale, r = fs / 2, bub = fs * .45, m = 6, gap = faceSize() * .5;
   const others = faces.filter((o) => o !== f && !o.arriving && o.s > 2);
-  let best = { x: W / 2, y: H * .45 }, bestScore = -Infinity;
-  for (let i = 0; i < 400; i++) {
+  const mx0 = W / 2, my0 = H * .5, asp = Math.min(2.2, Math.max(1, W / H));
+  let best = null, bestD = Infinity, loose = { x: mx0, y: my0 }, looseS = -Infinity;
+  for (let i = 0; i < 600; i++) {
     const x = r + m + Math.random() * Math.max(1, W - 2 * (r + m));
     const y = r + bub + m + Math.random() * Math.max(1, H - 2 * r - bub - 2 * m);
     if (zones.some((z) => x + r > z.l && x - r < z.r && y + r > z.t && y - r - bub < z.b)) continue;
-    let score = Math.min(x, W - x, y, H - y) * 1.5;               // 가장자리에 너무 붙지 않게
-    for (const o of others) score = Math.min(score, Math.hypot(o.x - x, o.y - y) - o.s / 2 - r);
-    if (score > bestScore) { bestScore = score; best = { x, y }; }
+    let room = Infinity;
+    for (const o of others) room = Math.min(room, Math.hypot(o.x - x, (o.y - y) * 1.15) - o.s / 2 - r);
+    const d = Math.hypot(x - mx0, (y - my0) * asp);
+    if (room >= gap * .8 && d < bestD) { bestD = d; best = { x, y }; }      // 자리가 넉넉한 곳 중 가운데에 가장 가까운 곳
+    if (room - d * .05 > looseS) { looseS = room - d * .05; loose = { x, y }; }   // 꽉 찼을 때 대비
   }
-  return best;
+  return best || loose;
 }
 function nextSpot(now) {
   if (spot || !queue.length) return;
