@@ -26,9 +26,11 @@ canvas{ position:fixed; inset:0; width:100%; height:100%; display:block }
 #title h1 u{ text-decoration:none; background:linear-gradient(transparent 72%, var(--yellow) 72% 94%, transparent 94%) }
 #title .sub{ margin:1.4vmin 0 0; font:500 1.8vmin/1.5 var(--ko); color:var(--sub) }
 
-/* 아래 가운데 QR 배지 (레퍼런스처럼 작게) */
-#qrcard{ left:50%; bottom:2.6vmin; transform:translateX(-50%); display:flex; align-items:center; gap:1.6vmin; background:#fff; border-radius:1.8vmin; padding:1.2vmin 2.2vmin 1.2vmin 1.2vmin; box-shadow:0 0 0 1px var(--line), 0 1.4vmin 4vmin rgba(20,20,24,.12) }
-#qrcard img{ width:11vmin; height:11vmin; image-rendering:pixelated; display:block }
+/* 왼쪽 위 QR 배지 — 누르면 QR만 그 자리에서 2배, 다시 누르면 원래대로 */
+#qrcard{ left:3.2vmin; top:3vmin; cursor:pointer; user-select:none; -webkit-user-select:none; display:flex; align-items:center; gap:1.6vmin; background:#fff; border-radius:1.8vmin; padding:1.2vmin 2.2vmin 1.2vmin 1.2vmin; box-shadow:0 0 0 1px var(--line), 0 1.4vmin 4vmin rgba(20,20,24,.12) }
+#qrcard img{ width:11vmin; height:11vmin; image-rendering:pixelated; display:block; transition:width .3s ease, height .3s ease }
+#qrcard.big img{ width:22vmin; height:22vmin }
+#qrcard:focus{ outline:none }
 #qrcard .txt{ display:grid; gap:.6vmin }
 #qrcard .brand{ font:400 3.6vmin/1 var(--display); letter-spacing:.04em }
 #qrcard .en{ font:600 1.5vmin/1 var(--latin); color:var(--sub) }
@@ -65,7 +67,7 @@ body.clean #copy{ display:none }
 
 <a class="ov" id="copy" href="admin.html" target="_blank" rel="noopener" title="대시보드 열기">© 에듀테크리더스 · edu@eduleader.kr</a>
 
-<aside class="ov" id="qrcard">
+<aside class="ov" id="qrcard" role="button" tabindex="0" aria-pressed="false" title="누르면 QR이 커져요 · 다시 누르면 작아져요">
   <img id="qr" alt="참여 QR 코드">
   <div class="txt">
     <span class="brand">FACE WALL</span>
@@ -75,7 +77,7 @@ body.clean #copy{ display:none }
   </div>
 </aside>
 
-<div class="ov" id="empty"><b>첫 번째 얼굴을 기다리고 있어요</b><span>아래 QR을 찍고 그려 보세요</span></div>
+<div class="ov" id="empty"><b>첫 번째 얼굴을 기다리고 있어요</b><span>왼쪽 위 QR을 찍고 그려 보세요</span></div>
 
 <span id="net" hidden></span><span id="snd" hidden>켜짐</span>
 
@@ -116,6 +118,18 @@ function makeFace(id, v, arriving) {
 /* =========================================================
    자리 잡기 — 얼굴끼리 서로 밀어내서 절대 겹치지 않게 (말풍선 자리까지 포함)
    ========================================================= */
+// 제목 칸(켰을 때)은 QR 카드 바로 아래
+function placeTitle() {
+  const q = $('qrcard'), tt = $('title'); if (!q || !tt) return;
+  const r = q.getBoundingClientRect();
+  tt.style.top = (r.height ? r.bottom + Math.min(W, H) * .02 : Math.min(W, H) * .03) + 'px';
+}
+function toggleQr() {
+  const q = $('qrcard'), big = q.classList.toggle('big');
+  q.setAttribute('aria-pressed', big);
+}
+$('qrcard').addEventListener('click', toggleQr);
+$('qrcard').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleQr(); } });
 function reserved() {
   const out = [];
   for (const id of ['title', 'qrcard', 'copy']) {
@@ -200,7 +214,10 @@ function settle(obstacle) {
         const l = f.x - r, rt = f.x + r, t = f.y - top, b = f.y + r;
         if (rt <= z.l || l >= z.r || b <= z.t || t >= z.b) continue;
         const mv = [z.l - rt, z.r - l, z.t - b, z.b - t];          // 왼·오·위·아래로 빠져나가는 거리
-        const k = mv.reduce((bi, v, i) => Math.abs(v) < Math.abs(mv[bi]) ? i : bi, 0);
+        // 화면 밖으로 나가야만 빠져나갈 수 있는 쪽은 빼고, 가장 가까운 쪽으로 (가장자리에 끼어 겹친 채 멈추지 않게)
+        const ok = [f.x + mv[0] - r >= 6, f.x + mv[1] + r <= W - 6, f.y + mv[2] - top >= 0, f.y + mv[3] + r <= H - 6];
+        let k = -1; for (let i = 0; i < 4; i++) if (ok[i] && (k < 0 || Math.abs(mv[i]) < Math.abs(mv[k]))) k = i;
+        if (k < 0) k = mv.reduce((bi, v, i) => Math.abs(v) < Math.abs(mv[bi]) ? i : bi, 0);
         if (k < 2) f.x += mv[k] * .5; else f.y += mv[k] * .5;
       }
     }
@@ -259,6 +276,7 @@ function bubble(cx, bottom, text, fs) {   // 얼굴 위 가운데, 꼬리는 아
 }
 function frame(now) {
   requestAnimationFrame(frame);
+  zones = reserved(); placeTitle();   // QR이 커지고 작아지는 동안에도 얼굴들이 비켜서도록 매번 잼
   nextSpot(now);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
