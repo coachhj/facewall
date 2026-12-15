@@ -10,6 +10,8 @@ const qs = new URLSearchParams(location.search);
 export const ROOM = ((qs.get('room') || 'wall').replace(/[^a-z0-9_-]/gi, '').slice(0, 24)) || 'wall';
 export const LOCAL = qs.get('local') === '1';
 export const ROOT = 'rolling/facewall/' + ROOM;
+export const ROOMS = 'rolling/facewall/_rooms';   // 만든 화면 목록
+export const cleanRoom = (s) => String(s || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 24);
 export const PASSWORD = '5991';  // 관리자 화면 비밀번호. 꼭 바꿔서 쓰세요.
 
 export const DEFAULTS = {
@@ -137,6 +139,10 @@ async function firebaseStore() {
     clearFaces() { return api.remove(r('faces')); },
     onSettings(cb) { api.onValue(r('settings'), (s) => cb({ ...DEFAULTS, ...(s.val() || {}) })); },
     setSettings(v) { return api.update(r('settings'), v); },
+    // 화면(방) 목록 — 방마다의 그림과는 따로, 이름·메모·만든 날만 적어 둠
+    onRooms(cb) { api.onValue(api.ref(db, ROOMS), (s) => cb(s.val() || {}), () => cb(null)); },
+    addRoom(name, v) { return api.update(api.ref(db, ROOMS + '/' + name), v); },
+    hideRoom(name) { return api.remove(api.ref(db, ROOMS + '/' + name)); },
   };
 }
 
@@ -163,13 +169,19 @@ function localStore() {
     async clearFaces() { const d = load(), ids = Object.keys(d.faces); d.faces = {}; save(d); send({ t: 'del', ids }); },
     onSettings(cb) { L.settings.push(cb); cb({ ...DEFAULTS, ...load().settings }); },
     async setSettings(v) { const d = load(); d.settings = { ...d.settings, ...v }; save(d); send({ t: 'set' }); },
+    onRooms(cb) { L.rooms = cb; cb(loadRooms()); },
+    async addRoom(name, v) { const o = loadRooms(); o[name] = { ...(o[name] || {}), ...v }; saveRooms(o); L.rooms && L.rooms(o); },
+    async hideRoom(name) { const o = loadRooms(); delete o[name]; saveRooms(o); L.rooms && L.rooms(o); },
   };
 }
+const RKEY = 'fw-local-rooms';
+function loadRooms() { try { return JSON.parse(localStorage.getItem(RKEY)) || {}; } catch (e) { return {}; } }
+function saveRooms(o) { try { localStorage.setItem(RKEY, JSON.stringify(o)); } catch (e) {} }
 
-/* 주소 만들기 (같은 폴더의 다른 파일, room·local 유지) */
-export function pageUrl(file) {
+/* 주소 만들기 (같은 폴더의 다른 파일, room·local 유지). room을 주면 그 화면의 주소 */
+export function pageUrl(file, room = ROOM) {
   const u = new URL(file, location.href.split('#')[0].split('?')[0]);
-  if (ROOM !== 'main') u.searchParams.set('room', ROOM);
+  if (room !== 'main') u.searchParams.set('room', room);
   if (LOCAL) u.searchParams.set('local', '1');
   return u.href;
 }

@@ -110,6 +110,26 @@ h2 small{ font:500 13px/1 var(--ko); color:var(--sub); margin-left:6px }
 .links img{ width:140px; height:140px; background:#fff; padding:8px; border-radius:12px; image-rendering:pixelated }
 .links a{ color:var(--yellow); font-weight:700; word-break:break-all }
 @media (max-width:520px){ .links{ grid-template-columns:1fr } }
+/* 새 화면 · 목록 */
+.roomchip{ font:700 12px/1 var(--ko); color:#101114; background:var(--ink); border-radius:99px; padding:6px 10px; white-space:nowrap }
+.roomchip b{ font:700 12px/1 var(--latin) }
+.mk{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto; gap:10px; align-items:end }
+@media (max-width:640px){ .mk{ grid-template-columns:1fr } }
+.mk .err{ grid-column:1 / -1; color:var(--warn); font:600 13px/1.5 var(--ko); margin:0; min-height:0 }
+.made{ display:grid; grid-template-columns:auto 1fr; gap:16px; align-items:center; background:var(--panel2); border:1px solid var(--yellow); border-radius:14px; padding:14px }
+.made img{ width:150px; height:150px; background:#fff; padding:8px; border-radius:12px; image-rendering:pixelated }
+.made h3{ margin:0 0 6px; font:900 16px/1.3 var(--ko) }
+.made a{ color:var(--yellow); font-weight:700; word-break:break-all }
+.made .acts{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px }
+@media (max-width:520px){ .made{ grid-template-columns:1fr } }
+.rooms{ display:grid; gap:8px; margin:0; padding:0; list-style:none }
+.rooms li{ display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:10px 12px }
+.rooms li.now{ border-color:var(--yellow) }
+.rooms .nm{ flex:1; min-width:180px; display:grid; gap:3px }
+.rooms .nm b{ font:700 15px/1.3 var(--ko) }
+.rooms .nm span{ font:500 12px/1.3 var(--latin); color:var(--sub) }
+.rooms .nm b .now-tag{ font:700 11px/1 var(--ko); background:var(--yellow); color:#101114; border-radius:99px; padding:4px 7px; margin-left:6px; vertical-align:2px }
+.rooms .btn{ padding:9px 12px; font-size:13px }
 </style>
 </head>
 <body>
@@ -126,11 +146,13 @@ h2 small{ font:500 13px/1 var(--ko); color:var(--sub); margin-left:6px }
   <header class="top"><div class="in">
     <h1 class="logo">FACE <span>WALL</span></h1>
     <span class="live" id="live"><i></i><span id="liveTxt">연결 중</span></span>
+    <span class="roomchip" id="roomChip" title="지금 관리하는 화면">화면 <b id="roomName"></b></span>
     <span class="grow"></span>
     <nav class="tabs" role="tablist" aria-label="화면 고르기">
       <button type="button" role="tab" aria-selected="true" data-tab="faces">얼굴 관리</button>
       <button type="button" role="tab" aria-selected="false" data-tab="settings">화면 설정</button>
       <button type="button" role="tab" aria-selected="false" data-tab="links">주소 · QR</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="rooms">새 화면 · 목록</button>
     </nav>
     <a class="open-link" id="openScreen" target="_blank" rel="noopener">큰 화면 열기 ↗</a>
   </div></header>
@@ -193,15 +215,38 @@ h2 small{ font:500 13px/1 var(--ko); color:var(--sub); margin-left:6px }
       <h2 id="h-link">주소 · QR</h2>
       <div class="links">
         <img id="qr" alt="참가자 QR">
-        <p class="note">큰 화면: <a id="lScreen" target="_blank" rel="noopener"></a><br>참가자 폰: <a id="lPlay" target="_blank" rel="noopener"></a><br>대시보드: <a id="lAdmin" target="_blank" rel="noopener"></a><br><br>다른 행사와 섞이지 않게 하려면 주소 끝에 <b>?room=행사이름</b>(영문)을 붙여 세 화면 모두 같은 이름으로 여세요.</p>
+        <p class="note">큰 화면: <a id="lScreen" target="_blank" rel="noopener"></a><br>참가자 폰: <a id="lPlay" target="_blank" rel="noopener"></a><br>대시보드: <a id="lAdmin" target="_blank" rel="noopener"></a><br><br>다른 행사용 빈 화면은 <b>[새 화면 · 목록]</b> 탭에서 만들 수 있어요.</p>
       </div>
+    </section>
+    <!-- 새 화면 · 목록 -->
+    <section class="panel" data-pane="rooms" hidden aria-labelledby="h-mk">
+      <h2 id="h-mk">새 화면 만들기 <small>얼굴이 하나도 없는 빈 벽을 따로 열어요. 지금 화면의 그림은 그대로 남아요</small></h2>
+      <form class="mk" id="mkForm" novalidate>
+        <div class="field"><label for="mkName">화면 이름 (영문·숫자·-·_ , 24자까지)</label><input id="mkName" autocomplete="off" spellcheck="false" maxlength="24" placeholder="예: dec15-leaders"></div>
+        <div class="field"><label for="mkMemo">메모 (한글 가능, 목록에서 알아보기용)</label><input id="mkMemo" autocomplete="off" maxlength="40" placeholder="예: 12월 15일 팀장 워크숍"></div>
+        <button class="btn main" type="submit">만들기</button>
+        <p class="err" id="mkErr" role="alert"></p>
+      </form>
+      <div class="made" id="made" hidden>
+        <img id="mkQr" alt="새 화면 참가자 QR">
+        <div>
+          <h3 id="mkTitle"></h3>
+          <p class="note">큰 화면: <a id="mkScreen" target="_blank" rel="noopener"></a><br>대시보드: <a id="mkAdmin"></a><br>참가자는 새 큰 화면의 QR을 찍으면 이 화면으로 그림을 보내요.</p>
+          <div class="acts"><a class="btn main" id="mkOpen" target="_blank" rel="noopener" style="text-decoration:none">새 큰 화면 열기 ↗</a><a class="btn ghost" id="mkGo" style="text-decoration:none;color:inherit">이 화면 관리하러 가기</a><button class="btn ghost" type="button" id="mkCopy">큰 화면 주소 복사</button></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel" data-pane="rooms" hidden aria-labelledby="h-rooms">
+      <h2 id="h-rooms">화면 목록 <small>목록에서 빼도 그 화면의 그림은 지워지지 않아요</small></h2>
+      <p class="note" id="roomsNote" hidden></p>
+      <ul class="rooms" id="roomList"></ul>
     </section>
   </main>
   <footer style="max-width:1200px;margin:0 auto;padding:0 16px 30px;font:500 12px/1.6 var(--ko);color:var(--sub)">© 에듀테크리더스 · <a href="mailto:edu@eduleader.kr" style="color:var(--yellow)">edu@eduleader.kr</a></footer>
 </div>
 
 <script type="module">
-import { connect, unpack, drawFace, pageUrl, ROOM, PASSWORD, demoFace, enc, DEMO_NAMES, DEMO_MSGS, rng } from './core.js';
+import { connect, unpack, drawFace, pageUrl, ROOM, cleanRoom, PASSWORD, demoFace, enc, DEMO_NAMES, DEMO_MSGS, rng } from './core.js';
 const $ = (id) => document.getElementById(id);
 const SIZE = { xs: .1, s: .135, m: .195, l: .27 };   // index.html과 같은 값
 
@@ -225,6 +270,8 @@ async function start() {
   });
 
   const store = await connect();
+  $('roomName').textContent = ROOM;
+  setupRooms(store);
   let settings = {};
   const faces = new Map();      // id → { v, el }
   const picked = new Set();
@@ -342,6 +389,94 @@ async function start() {
   $('clearBtn').onclick = () => { $('clearBox').hidden = false; };
   $('clearNo').onclick = () => { $('clearBox').hidden = true; };
   $('clearYes').onclick = async () => { await store.clearFaces(); $('clearBox').hidden = true; };
+}
+
+/* =========================================================
+   새 화면 만들기 · 화면 목록
+   ========================================================= */
+function setupRooms(store) {
+  let rooms = {}, fallback = false;
+  const p2 = (n) => String(n).padStart(2, '0');
+  const fmt = (at) => { if (!at) return ''; const d = new Date(at); return `${d.getFullYear()}.${p2(d.getMonth() + 1)}.${p2(d.getDate())}`; };
+  const localList = () => { try { return JSON.parse(localStorage.getItem('fw-admin-rooms')) || {}; } catch (e) { return {}; } };
+  const saveLocal = (o) => { try { localStorage.setItem('fw-admin-rooms', JSON.stringify(o)); } catch (e) {} };
+  const add = async (name, v) => {
+    if (!fallback) { try { await store.addRoom(name, v); return; } catch (e) { fallback = true; } }
+    const o = localList(); o[name] = { ...(o[name] || {}), ...v }; saveLocal(o); rooms = o; paint();
+  };
+  const hide = async (name) => {
+    if (!fallback) { try { await store.hideRoom(name); return; } catch (e) { fallback = true; } }
+    const o = localList(); delete o[name]; saveLocal(o); rooms = o; paint();
+  };
+  const suggest = () => {   // 오늘 날짜로 이름 제안 (겹치면 -2, -3 …)
+    const d = new Date(), base = `d${p2(d.getMonth() + 1)}${p2(d.getDate())}`;
+    let n = base, i = 2; while (rooms[n] || n === ROOM) n = `${base}-${i++}`;
+    return n;
+  };
+
+  function paint() {
+    const list = Object.entries(rooms);
+    if (!rooms.wall && ROOM !== 'wall') list.push(['wall', { memo: '기본 화면', at: 0 }]);
+    if (!rooms[ROOM]) list.push([ROOM, { memo: ROOM === 'wall' ? '기본 화면' : '', at: 0 }]);
+    list.sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+    const ul = $('roomList'); ul.textContent = '';
+    for (const [name, v] of list) {
+      const li = document.createElement('li'); if (name === ROOM) li.className = 'now';
+      const nm = document.createElement('div'); nm.className = 'nm';
+      const b = document.createElement('b'); b.textContent = v.memo || name;
+      if (name === ROOM) { const tg = document.createElement('span'); tg.className = 'now-tag'; tg.textContent = '지금 화면'; b.append(tg); }
+      const s = document.createElement('span'); s.textContent = name + (v.at ? ' · ' + fmt(v.at) : '');
+      nm.append(b, s);
+      const open = document.createElement('a'); open.className = 'btn ghost'; open.textContent = '큰 화면 ↗'; open.target = '_blank'; open.rel = 'noopener';
+      open.href = pageUrl('index.html', name); open.style.cssText = 'text-decoration:none;color:inherit';
+      li.append(nm, open);
+      if (name !== ROOM) {
+        const go = document.createElement('a'); go.className = 'btn ghost'; go.textContent = '관리하기'; go.href = pageUrl('admin.html', name); go.style.cssText = 'text-decoration:none;color:inherit';
+        li.append(go);
+      }
+      const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn ghost'; cp.textContent = '주소 복사';
+      cp.onclick = () => copy(pageUrl('index.html', name), cp);
+      li.append(cp);
+      if (name !== ROOM && name !== 'wall') {
+        const del = document.createElement('button'); del.type = 'button'; del.className = 'btn ghost'; del.textContent = '목록에서 빼기';
+        del.onclick = () => { if (del.dataset.sure) hide(name); else { del.dataset.sure = '1'; del.textContent = '한 번 더 누르면 빠져요'; setTimeout(() => { delete del.dataset.sure; del.textContent = '목록에서 빼기'; }, 3000); } };
+        li.append(del);
+      }
+      ul.append(li);
+    }
+    if (!$('mkName').value) $('mkName').placeholder = '예: ' + suggest();
+  }
+
+  async function copy(text, btn) {
+    try { await navigator.clipboard.writeText(text); const o = btn.textContent; btn.textContent = '복사했어요'; setTimeout(() => btn.textContent = o, 1500); }
+    catch (e) { prompt('이 주소를 복사하세요', text); }
+  }
+
+  store.onRooms((v) => {
+    if (v === null) {   // 저장소 규칙 때문에 목록을 못 읽으면 이 브라우저에만 기록
+      fallback = true; rooms = localList();
+      $('roomsNote').hidden = false; $('roomsNote').textContent = '화면 목록은 지금 이 브라우저에만 기록돼요. (새 화면 자체는 어디서든 열려요)';
+    } else rooms = v;
+    if (!rooms[ROOM] && !fallback) add(ROOM, { memo: ROOM === 'wall' ? '기본 화면' : '', at: Date.now() });   // 주소로 직접 연 화면도 목록에
+    paint();
+  });
+
+  $('mkName').addEventListener('input', () => { $('mkErr').textContent = ''; });
+  $('mkForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = $('mkName').value.trim() || suggest(), name = cleanRoom(raw), memo = $('mkMemo').value.trim().slice(0, 40);
+    if (name !== raw) { $('mkErr').textContent = '화면 이름에는 영문, 숫자, -, _ 만 쓸 수 있어요. (띄어쓰기도 안 돼요)'; return; }
+    if (name === '_rooms') { $('mkErr').textContent = '이 이름은 쓸 수 없어요. 다른 이름을 적어 주세요.'; return; }
+    if (rooms[name] || name === ROOM || name === 'wall') { $('mkErr').textContent = `'${name}' 화면은 이미 있어요. 다른 이름을 적거나, 아래 목록에서 그 화면을 여세요.`; return; }
+    await add(name, { memo, at: Date.now() });
+    const screen = pageUrl('index.html', name), admin = pageUrl('admin.html', name), play = pageUrl('draw.html?v=2', name);
+    $('mkTitle').textContent = (memo || name) + ' 화면을 만들었어요';
+    $('mkScreen').href = $('mkScreen').textContent = screen; $('mkOpen').href = screen;
+    $('mkAdmin').href = $('mkAdmin').textContent = admin; $('mkGo').href = admin;
+    $('mkCopy').onclick = () => copy(screen, $('mkCopy'));
+    try { const q = qrcode(0, 'M'); q.addData(play); q.make(); $('mkQr').src = q.createDataURL(6, 4); } catch (err) {}
+    $('made').hidden = false; $('mkName').value = ''; $('mkMemo').value = '';
+  });
 }
 </script>
 </body>
